@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ss-osint"
-version = "1.5.0"
+version = "1.5.1"
 description = "SafeStack OSINT Framework"
 readme = "README.md"
 requires-python = ">=3.9"
