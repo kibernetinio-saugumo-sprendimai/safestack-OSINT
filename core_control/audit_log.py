@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any
 from core_control.safeio import append_no_follow
@@ -23,11 +23,11 @@ class AuditLogger:
         """
         Log a single module execution event.
         """
-        log_file = self.log_dir / \
-            f"audit_{datetime.utcnow().strftime('%Y-%m-%d')}.jsonl"
+        now = datetime.now(timezone.utc)
+        log_file = self.log_dir / f"audit_{now.strftime('%Y-%m-%d')}.jsonl"
 
         entry = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": now.isoformat(),
             "target": target,
             "module": module_name,
             "status": status,
@@ -40,10 +40,11 @@ class AuditLogger:
         """
         Log system-wide events (e.g. policy violations, startup).
         """
+        now = datetime.now(timezone.utc)
         log_file = self.log_dir / "system_events.jsonl"
 
         entry = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": now.isoformat(),
             "event_type": event_type,
             "details": details
         }

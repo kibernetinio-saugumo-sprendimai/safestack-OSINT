@@ -1,5 +1,5 @@
 from core_control.result import Result
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def generate_json_report(target: str, results: list, errors: dict = None, meta: dict = None) -> dict:
@@ -25,7 +25,7 @@ def generate_json_report(target: str, results: list, errors: dict = None, meta: 
 
     report = {
         "target": target,
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
         "modules": modules_data,
         "meta": meta or {}
     }

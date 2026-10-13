@@ -39,7 +39,7 @@ class PassiveDNSAdapter(ModuleContract):
             confidence = 0.7  # Default
             source = raw_data.get("source", "unknown")
 
-            if source == "local_dns":
+            if source in ("local_dns", "public_dns"):
                 if raw_data.get("error") == "NXDOMAIN":
                     confidence = 1.0  # High certainty for NXDOMAIN
                 else:

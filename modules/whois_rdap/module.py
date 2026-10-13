@@ -1,3 +1,4 @@
+import urllib.parse
 from typing import Dict, Any, Optional
 
 try:
@@ -9,6 +10,7 @@ except ImportError:
 class WhoisRDAPModule:
     """
     Real RDAP lookup using rdap.org with IANA bootstrap fallback.
+    Enforces HTTPS and proper URL escaping to prevent injection.
     """
 
     RDAP_PRIMARY = "https://rdap.org/domain/{}"
@@ -25,20 +27,22 @@ class WhoisRDAPModule:
                 "reason": "Missing dependency: requests. Install with pip install requests",
             }
 
+        clean_target = urllib.parse.quote(target.strip().lower(), safe="")
+
         # 1) Try rdap.org
         try:
-            data = self._fetch(self.RDAP_PRIMARY.format(target))
+            data = self._fetch(self.RDAP_PRIMARY.format(clean_target))
             return self._normalize(target, data, source="rdap.org")
         except Exception:
             pass
 
         # 2) Bootstrap fallback
         try:
-            base = self._bootstrap_base(target)
-            if not base:
-                raise RuntimeError("No RDAP base found via bootstrap")
+            base = self._bootstrap_base(clean_target)
+            if not base or not base.startswith("https://"):
+                raise RuntimeError("No secure HTTPS RDAP base found via bootstrap")
 
-            data = self._fetch(f"{base}/domain/{target}")
+            data = self._fetch(f"{base}/domain/{clean_target}")
             return self._normalize(target, data, source="bootstrap")
         except Exception as exc:
             return {
@@ -48,9 +52,12 @@ class WhoisRDAPModule:
             }
 
     def _fetch(self, url: str) -> Dict[str, Any]:
+        if not url.startswith("https://"):
+            raise ValueError(f"Insecure RDAP URL scheme rejected: {url}")
+
         resp = requests.get(
             url,
-            headers={"Accept": "application/rdap+json"},
+            headers={"Accept": "application/rdap+json", "User-Agent": "SafeStack-OSINT/1.5"},
             timeout=self.timeout,
         )
         resp.raise_for_status()
@@ -58,14 +65,21 @@ class WhoisRDAPModule:
 
     def _bootstrap_base(self, domain: str) -> Optional[str]:
         tld = domain.rsplit(".", 1)[-1].lower()
-        resp = requests.get(self.IANA_BOOTSTRAP, timeout=self.timeout)
+        resp = requests.get(
+            self.IANA_BOOTSTRAP,
+            headers={"User-Agent": "SafeStack-OSINT/1.5"},
+            timeout=self.timeout
+        )
         resp.raise_for_status()
         data = resp.json()
 
         for entry in data.get("services", []):
             tlds, bases = entry
             if tld in tlds and bases:
-                return bases[0].rstrip("/")
+                chosen = bases[0].rstrip("/")
+                if chosen.startswith("http://"):
+                    chosen = "https://" + chosen[7:]
+                return chosen
         return None
 
     def _normalize(self, target: str, data: Dict[str, Any], source: str) -> Dict[str, Any]:
@@ -99,12 +113,11 @@ class WhoisRDAPModule:
         return None
 
     def _vcard_to_dict(self, vcard) -> Dict[str, Any]:
-        # vcardArray format: ["vcard", [[key, params, type, value], ...]]
         result = {}
-        if len(vcard) != 2:
+        if not isinstance(vcard, list) or len(vcard) != 2:
             return result
         for item in vcard[1]:
-            if len(item) == 4:
+            if isinstance(item, list) and len(item) == 4:
                 key, _, _, value = item
                 result[key] = value
         return result

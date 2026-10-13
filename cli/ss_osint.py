@@ -112,15 +112,14 @@ def main() -> int:
 
     try:
         policy = load_policy(args.policy)
-    except RuntimeError as exc:
+        context = Context(
+            target=args.target,
+            mode=args.mode,
+            policy=policy
+        )
+    except (RuntimeError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
-
-    context = Context(
-        target=args.target,
-        mode=args.mode,
-        policy=policy
-    )
 
     registry = build_default_registry()
     runner = Runner(registry)

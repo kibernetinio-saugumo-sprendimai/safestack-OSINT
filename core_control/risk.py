@@ -29,17 +29,20 @@ class RiskEngine:
 
         for r in results:
             if r.module == "tls.info":
-                flags["no_tls"] = False
+                # Only clear no_tls if TLS was successfully negotiated
+                if not r.data.get("error") and r.data.get("tls"):
+                    flags["no_tls"] = False
 
             if r.module == "dns.passive":
                 records = r.data.get("records", [])
-                if len(records) >= 4:
+                if len(records) > 1:
                     flags["multiple_ips"] = True
 
             if r.module == "whois.rdap":
-                registrar = r.data.get("registrar", {})
-                if not registrar or registrar.get("name") in (None, "", "REDACTED"):
-                    flags["whois_private"] = True
+                if not r.data.get("error"):
+                    registrar = r.data.get("registrar", {})
+                    if not registrar or registrar.get("name") in (None, "", "REDACTED"):
+                        flags["whois_private"] = True
 
         return flags
 

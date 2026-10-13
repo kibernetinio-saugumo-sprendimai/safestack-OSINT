@@ -1,7 +1,8 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict
 from core_control.policy import Policy
+from core_control.validation import validate_and_normalize_target
 
 import uuid
 
@@ -26,12 +27,15 @@ class Context:
 
     # Auto-generated fields
     run_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    started_at: datetime = field(default_factory=datetime.utcnow)
+    started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     # Free-form metadata (user, notes, tags, etc.)
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
+        # Validate and normalize target for security
+        self.target = validate_and_normalize_target(self.target)
+
         # Backward compatibility: allow dict-based policy
         if isinstance(self.policy, dict):
             self.policy = Policy(**self.policy)
