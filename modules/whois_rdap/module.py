@@ -1,10 +1,10 @@
 import urllib.parse
+import ipaddress
+import socket
+import http.client
+import json
+import ssl
 from typing import Dict, Any, Optional
-
-try:
-    import requests
-except ImportError:
-    requests = None
 
 
 class WhoisRDAPModule:
@@ -20,13 +20,6 @@ class WhoisRDAPModule:
         self.timeout = timeout
 
     def run(self, target: str) -> Dict[str, Any]:
-        if requests is None:
-            return {
-                "target": target,
-                "error": "missing_dependency",
-                "reason": "Missing dependency: requests. Install with pip install requests",
-            }
-
         clean_target = urllib.parse.quote(target.strip().lower(), safe="")
 
         # 1) Try rdap.org
@@ -52,26 +45,72 @@ class WhoisRDAPModule:
             }
 
     def _fetch(self, url: str) -> Dict[str, Any]:
-        if not url.startswith("https://"):
-            raise ValueError(f"Insecure RDAP URL scheme rejected: {url}")
+        return self._get_https_json(url, {"Accept": "application/rdap+json"})
 
-        resp = requests.get(
-            url,
-            headers={"Accept": "application/rdap+json", "User-Agent": "SafeStack-OSINT/1.5"},
+    def _get_https_json(self, url: str, extra_headers=None) -> Dict[str, Any]:
+        headers = {"User-Agent": "SafeStack-OSINT/1.5", **(extra_headers or {})}
+        current = url
+        for _ in range(6):
+            parsed, sockaddr = self._validate_public_https_url(current)
+            status, response_headers, body = self._request_pinned_https(
+                parsed, sockaddr, headers
+            )
+            if status in (301, 302, 303, 307, 308):
+                location = response_headers.get("location")
+                if not location:
+                    raise RuntimeError("RDAP redirect is missing Location")
+                current = urllib.parse.urljoin(current, location)
+                continue
+            if status >= 400:
+                raise RuntimeError(f"RDAP endpoint returned HTTP {status}")
+            return json.loads(body.decode("utf-8"))
+        raise RuntimeError("Too many RDAP redirects")
+
+    def _validate_public_https_url(self, url: str):
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            raise ValueError("Insecure RDAP URL scheme rejected")
+        if parsed.username or parsed.password:
+            raise ValueError("RDAP URL credentials were rejected")
+        port = parsed.port or 443
+        addresses = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
+        if not addresses:
+            raise ValueError("RDAP endpoint did not resolve")
+        for _, _, _, _, sockaddr in addresses:
+            if not ipaddress.ip_address(sockaddr[0]).is_global:
+                raise ValueError("RDAP endpoint resolved to a non-public address")
+        return parsed, addresses[0][4]
+
+    def _request_pinned_https(self, parsed, sockaddr, headers):
+        """Connect to the validated IP while retaining hostname SNI verification."""
+        port = parsed.port or 443
+        connection = http.client.HTTPSConnection(
+            parsed.hostname,
+            port,
             timeout=self.timeout,
+            context=ssl.create_default_context(),
         )
-        resp.raise_for_status()
-        return resp.json()
+
+        def create_connection(_address, timeout=None, source_address=None):
+            return socket.create_connection(
+                (sockaddr[0], port),
+                timeout=timeout,
+                source_address=source_address,
+            )
+
+        connection._create_connection = create_connection
+        path = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))
+        try:
+            connection.request("GET", path, headers=headers)
+            response = connection.getresponse()
+            body = response.read()
+            return response.status, {k.lower(): v for k, v in response.getheaders()}, body
+        finally:
+            connection.close()
 
     def _bootstrap_base(self, domain: str) -> Optional[str]:
         tld = domain.rsplit(".", 1)[-1].lower()
-        resp = requests.get(
-            self.IANA_BOOTSTRAP,
-            headers={"User-Agent": "SafeStack-OSINT/1.5"},
-            timeout=self.timeout
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        data = self._get_https_json(self.IANA_BOOTSTRAP)
 
         for entry in data.get("services", []):
             tlds, bases = entry

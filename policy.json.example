@@ -7,5 +7,6 @@
   },
   "allowed_modules": null,
   "allowed_targets": null,
+  "allow_non_public_targets": false,
   "notes": "Standard passive reconnaissance policy."
 }

@@ -14,8 +14,9 @@ class TLSInfoModule:
 
     DEFAULT_PORTS: List[int] = [443, 8443, 9443]
 
-    def __init__(self, timeout: float = 5.0):
+    def __init__(self, timeout: float = 5.0, allow_non_public: bool = False):
         self.timeout = timeout
+        self.allow_non_public = allow_non_public
 
     def run(self, target: str) -> Dict[str, Any]:
         last_error = None
@@ -36,42 +37,54 @@ class TLSInfoModule:
 
     def _probe_tls(self, host: str, port: int) -> Dict[str, Any]:
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
 
-        # Check if target is an IP address
-        is_ip = False
-        try:
-            ipaddress.ip_address(host)
-            is_ip = True
-            # For raw IPs, disable hostname check to avoid SNI failure on bare IP
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-        except ValueError:
-            pass
+        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        if not addresses:
+            raise OSError("Target did not resolve to an address")
+        for _, _, _, _, sockaddr in addresses:
+            address = ipaddress.ip_address(sockaddr[0])
+            if not self.allow_non_public and not address.is_global:
+                raise ValueError(
+                    "Resolved non-public address requires policy allow_non_public_targets=true"
+                )
 
-        with socket.create_connection((host, port), timeout=self.timeout) as sock:
-            server_hostname = None if is_ip else host
-            with context.wrap_socket(sock, server_hostname=server_hostname) as ssock:
-                cert_bin = ssock.getpeercert(binary_form=True)
-                cert = ssock.getpeercert() or {}
+        last_error = None
+        for family, socktype, proto, _, sockaddr in addresses:
+            try:
+                with socket.socket(family, socktype, proto) as raw_sock:
+                    raw_sock.settimeout(self.timeout)
+                    raw_sock.connect(sockaddr)
+                    # Pass the original host for DNS-name or IP-SAN validation.
+                    with context.wrap_socket(raw_sock, server_hostname=host) as ssock:
+                        return self._tls_result(host, port, ssock)
+            except Exception as exc:
+                last_error = exc
+                continue
+        raise last_error or OSError("TLS connection failed")
 
-                fingerprint = hashlib.sha256(cert_bin).hexdigest() if cert_bin else ""
-
-                return {
-                    "target": host,
-                    "port": port,
-                    "tls": {
-                        "protocol": ssock.version(),
-                        "cipher": ssock.cipher()[0] if ssock.cipher() else "",
-                        "certificate": {
-                            "subject": self._fmt_name(cert.get("subject")),
-                            "issuer": self._fmt_name(cert.get("issuer")),
-                            "not_before": cert.get("notBefore", ""),
-                            "not_after": cert.get("notAfter", ""),
-                            "fingerprint_sha256": fingerprint,
-                        },
-                    },
-                    "source": "local_tls"
-                }
+    def _tls_result(self, host: str, port: int, ssock) -> Dict[str, Any]:
+        cert_bin = ssock.getpeercert(binary_form=True)
+        cert = ssock.getpeercert() or {}
+        fingerprint = hashlib.sha256(cert_bin).hexdigest() if cert_bin else ""
+        return {
+            "target": host,
+            "port": port,
+            "tls": {
+                "verified": True,
+                "hostname_verified": True,
+                "protocol": ssock.version(),
+                "cipher": ssock.cipher()[0] if ssock.cipher() else "",
+                "certificate": {
+                    "subject": self._fmt_name(cert.get("subject")),
+                    "issuer": self._fmt_name(cert.get("issuer")),
+                    "not_before": cert.get("notBefore", ""),
+                    "not_after": cert.get("notAfter", ""),
+                    "fingerprint_sha256": fingerprint,
+                },
+            },
+            "source": "local_tls"
+        }
 
     def _fmt_name(self, name) -> str:
         if not name:

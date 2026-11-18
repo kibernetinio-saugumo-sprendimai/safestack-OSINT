@@ -15,7 +15,9 @@ class TLSInfoAdapter(ModuleContract):
 
     def run(self, context: Context) -> Result:
         try:
-            module = TLSInfoModule()
+            module = TLSInfoModule(
+                allow_non_public=context.policy.allow_non_public_targets
+            )
 
             raw_data = module.run(context.target)
 
@@ -25,7 +27,7 @@ class TLSInfoAdapter(ModuleContract):
 
             if raw_data.get("error"):
                 confidence = 0.0
-            elif source == "local_tls":
+            elif source == "local_tls" and raw_data.get("tls", {}).get("verified") is True:
                 confidence = 1.0
 
             return Result(

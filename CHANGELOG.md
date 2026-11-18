@@ -6,6 +6,24 @@ The format is based on Keep a Changelog principles.
 
 ---
 
+## [Unreleased]
+
+### Security
+- Block non-public targets by default and require an explicit policy opt-in for
+  authorized internal-network assessments.
+- Prevent DNS names resolving to non-public addresses from reaching the TLS
+  socket boundary without that opt-in.
+- Require verified TLS 1.2+ certificate chains and hostname/IP-SAN matching.
+- Reject RDAP redirect chains that attempt to leave HTTPS.
+- Raise dependency minimums above the audited vulnerable versions.
+
+### Fixed
+- Distinguish failed WHOIS/RDAP lookups from private registrar data.
+- Document and verify the SafeStack raw Ed25519 `.sig` format without claiming
+  minisign wire-format compatibility.
+- Add regression coverage, reproducible dependency locking, checksum checks and
+  CI security gates.
+
 ## [1.5.1] — 2026-10-13
 
 ### Fixed

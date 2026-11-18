@@ -26,6 +26,10 @@ class Policy:
     # Optional target allow-list (domains, IPs, etc.)
     allowed_targets: Optional[List[str]] = None
 
+    # Explicit opt-in for loopback, private, link-local and other non-public IPs.
+    # This is disabled by default to keep automated integrations SSRF-safe.
+    allow_non_public_targets: bool = False
+
     # Optional notes / metadata (for audit)
     notes: str = ""
 
@@ -44,3 +48,6 @@ class Policy:
 
         if self.allowed_targets is not None and not isinstance(self.allowed_targets, list):
             raise ValueError("allowed_targets must be a list")
+
+        if not isinstance(self.allow_non_public_targets, bool):
+            raise ValueError("allow_non_public_targets must be a boolean")

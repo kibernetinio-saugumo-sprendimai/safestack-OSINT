@@ -140,7 +140,10 @@ def main() -> int:
         )
 
         if args.report:
-            atomic_write(args.report, (json.dumps(report_data, indent=2) + "\n").encode())
+            atomic_write(
+                args.report,
+                (json.dumps(report_data, indent=2, sort_keys=True) + "\n").encode(),
+            )
 
             # Try internal signer first if safestack.key exists
             key_path = PROJECT_ROOT / "safestack.key"
@@ -152,7 +155,9 @@ def main() -> int:
                     signer = Signer(key_hex)
                     if signer.sign_report(args.report):
                         print(
-                            "[INFO] Report signed using internal signer (Ed25519).")
+                            "[INFO] Report signed as SafeStack raw Ed25519 .sig; "
+                            "verify with verify_signature.py."
+                        )
                         signed_internally = True
                 except Exception as e:
                     print(

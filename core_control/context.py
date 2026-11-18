@@ -33,9 +33,15 @@ class Context:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
-        # Validate and normalize target for security
-        self.target = validate_and_normalize_target(self.target)
-
         # Backward compatibility: allow dict-based policy
         if isinstance(self.policy, dict):
             self.policy = Policy(**self.policy)
+
+        self.policy.validate()
+
+        # Validate and normalize target for security. Non-public network targets
+        # require an explicit policy opt-in.
+        self.target = validate_and_normalize_target(
+            self.target,
+            allow_non_public=self.policy.allow_non_public_targets,
+        )

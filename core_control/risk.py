@@ -25,6 +25,7 @@ class RiskEngine:
             "no_tls": True,
             "multiple_ips": False,
             "whois_private": False,
+            "whois_unknown": True,
         }
 
         for r in results:
@@ -40,6 +41,7 @@ class RiskEngine:
 
             if r.module == "whois.rdap":
                 if not r.data.get("error"):
+                    flags["whois_unknown"] = False
                     registrar = r.data.get("registrar", {})
                     if not registrar or registrar.get("name") in (None, "", "REDACTED"):
                         flags["whois_private"] = True
@@ -64,7 +66,11 @@ class RiskEngine:
                 "Multiple IP addresses detected – likely CDN usage or load balancing."
             )
 
-        if flags.get("whois_private"):
+        if flags.get("whois_unknown"):
+            hints.append(
+                "WHOIS/RDAP status is unknown because the lookup did not succeed."
+            )
+        elif flags.get("whois_private"):
             hints.append(
                 "WHOIS information is limited or anonymized."
             )

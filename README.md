@@ -23,16 +23,20 @@ collection volume.
 
 ### 1. Virtual environment (recommended)
 
+Python 3.11 or newer is required so the audited dependency versions are
+available.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
 ```
 
-If editable installation fails because dependencies are missing:
+For a reproducible development installation using reviewed pinned versions:
 
 ```bash
-pip install dnspython requests
+pip install -r requirements-lock.txt
+pip install -e . --no-deps
 ```
 
 The `minisign` tool is required to sign reports. Download it from
@@ -76,16 +80,30 @@ On Windows, use `run_osint.bat` or PowerShell:
 ss-osint run all example.com --policy policy.json --report report.json
 ```
 
-The result includes `report.json` and `report.json.sig` (or `.minisig`). Verify
-offline:
+With an internal `safestack.key`, the result includes a SafeStack raw Ed25519
+`report.json.sig`. Verify it offline with the repository verifier:
 
 ```bash
-minisign -V -m report.json -p safestack.pub
+python verify_signature.py report.json --public-key safestack.pub
 ```
+
+If no internal key exists and the external `minisign` program is configured,
+the CLI may instead create a standard `.minisig`; verify that artifact with
+`minisign -V`. The two formats are deliberately distinct and must not be
+interchanged.
 
 A successful verification confirms that the report was not modified and that it
 was signed by the expected source. It does not prove that the underlying
 information is complete or correct.
+
+Obtain `safestack.pub` or its fingerprint through an independent trusted
+channel. A public key downloaded from the same potentially compromised
+repository cannot, by itself, establish publisher identity.
+
+Non-public targets (loopback, private, link-local, reserved and similar IPs) are
+blocked by default. An authorized internal-network investigation must opt in via
+`"allow_non_public_targets": true` in its policy and should also use an explicit
+`allowed_targets` list.
 
 ## Risk and confidence model
 

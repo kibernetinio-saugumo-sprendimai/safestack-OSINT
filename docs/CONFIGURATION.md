@@ -18,13 +18,23 @@
 ### Environment Variables
 While most configuration is handled via `policy.json`, some modules may require environment variables for API keys (if applicable).
 
+### Non-public targets
+
+Loopback, private, link-local, reserved and other non-public IP addresses are
+blocked by default. For an explicitly authorized internal assessment, set both
+an exact `allowed_targets` list and:
+
+```json
+{
+  "allow_non_public_targets": true
+}
+```
+
 ### Cryptographic Setup
-The framework uses a public key (`safestack.pub`) for report verification. 
-- To generate a new key pair:
-  ```bash
-  minisign -G
-  ```
-- Replace `safestack.pub` with your new public key.
+The bundled `safestack.pub` is a SafeStack raw Ed25519 public-key envelope and
+is used with `verify_signature.py`. Standard minisign keys and `.minisig` files
+are a separate format. Keep the corresponding private key offline and never
+commit it.
 
 ### Logging
 Audit logs are stored in `logs/audit/`. Ensure the application has write permissions to this directory. You can customize the log directory in `core_control/runner.py`.
