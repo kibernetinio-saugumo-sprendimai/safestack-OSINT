@@ -15,6 +15,7 @@ class WhoisRDAPModule:
 
     RDAP_PRIMARY = "https://rdap.org/domain/{}"
     IANA_BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
+    MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
@@ -103,10 +104,19 @@ class WhoisRDAPModule:
         try:
             connection.request("GET", path, headers=headers)
             response = connection.getresponse()
-            body = response.read()
+            body = self._read_response_body(response)
             return response.status, {k.lower(): v for k, v in response.getheaders()}, body
         finally:
             connection.close()
+
+    def _read_response_body(self, response) -> bytes:
+        """Read a bounded response body before decoding or JSON parsing."""
+        body = response.read(self.MAX_RESPONSE_BYTES + 1)
+        if len(body) > self.MAX_RESPONSE_BYTES:
+            raise RuntimeError(
+                f"RDAP response exceeds maximum size of {self.MAX_RESPONSE_BYTES} bytes"
+            )
+        return body
 
     def _bootstrap_base(self, domain: str) -> Optional[str]:
         tld = domain.rsplit(".", 1)[-1].lower()

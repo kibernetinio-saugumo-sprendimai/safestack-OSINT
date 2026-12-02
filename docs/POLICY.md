@@ -9,7 +9,7 @@ Policies are defined in JSON files. Below are the available fields:
 | Field | Type | Description |
 |-------|------|-------------|
 | `allowed_modes` | `List[str]` | Global list of allowed execution modes (e.g., `["passive", "active"]`). |
-| `module_modes` | `Dict[str, List[str]]` | Per-module mode restrictions. Overrides global settings for specific modules. |
+| `module_modes` | `Dict[str, List[str]]` | Additional per-module mode restrictions. These do not override module allow-lists or deny-lists. |
 | `allowed_modules`| `List[str]` | Explicit allow-list of modules. If defined, only these modules can run. |
 | `denied_modules` | `List[str]` | Explicit deny-list. These modules will NEVER run. |
 | `allowed_targets` | `List[str]` | (Optional) List of specific targets (domains/IPs) allowed for scanning. |

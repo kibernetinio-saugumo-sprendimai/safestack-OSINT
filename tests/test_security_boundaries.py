@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from core_control.context import Context
 from core_control.policy import Policy
+from core_control.registry import build_default_registry
 from core_control.reporting.signing import Signer
 from core_control.result import Result
 from core_control.risk import RiskEngine
@@ -24,11 +25,14 @@ class FakeResponse:
         self.status_code = status
         self.headers = {"Location": location} if location else {}
         self._payload = payload or {}
+        self.read_amounts = []
         self.is_redirect = status in (301, 302, 303, 307, 308)
         self.is_permanent_redirect = status in (301, 308)
 
-    def read(self):
-        return json.dumps(self._payload).encode("utf-8")
+    def read(self, amount=None):
+        self.read_amounts.append(amount)
+        body = json.dumps(self._payload).encode("utf-8")
+        return body if amount is None else body[:amount]
 
     def getheaders(self):
         return self.headers.items()
@@ -88,6 +92,22 @@ class SecurityBoundaryTest(unittest.TestCase):
             ("93.184.216.34", 443), timeout=5.0, source_address=None
         )
 
+    def test_rdap_rejects_response_larger_than_limit_before_json_parsing(self):
+        module = WhoisRDAPModule()
+        response = FakeResponse(payload={"value": "x" * 64})
+        with patch.object(module, "MAX_RESPONSE_BYTES", 32):
+            with self.assertRaisesRegex(RuntimeError, "exceeds maximum size"):
+                module._read_response_body(response)
+        self.assertEqual(response.read_amounts, [33])
+
+    def test_rdap_accepts_response_within_limit(self):
+        module = WhoisRDAPModule()
+        response = FakeResponse(payload={"status": ["active"]})
+        with patch.object(module, "MAX_RESPONSE_BYTES", 64):
+            body = module._read_response_body(response)
+        self.assertEqual(json.loads(body), {"status": ["active"]})
+        self.assertEqual(response.read_amounts, [65])
+
     @patch("modules.whois_rdap.module.socket.getaddrinfo")
     def test_rdap_rejects_endpoint_resolving_to_private_address(self, getaddrinfo):
         getaddrinfo.return_value = [(2, 1, 6, "", ("127.0.0.1", 443))]
@@ -106,6 +126,39 @@ class SecurityBoundaryTest(unittest.TestCase):
         self.assertTrue(flags["whois_unknown"])
         self.assertTrue(any("unknown" in hint for hint in hints))
         self.assertFalse(any("present and identifiable" in hint for hint in hints))
+
+    def test_module_mode_cannot_bypass_global_module_allowlist(self):
+        registry = build_default_registry()
+        context = Context(
+            "example.com",
+            "passive",
+            Policy(
+                allowed_modules=["dns.passive"],
+                module_modes={"tls.info": ["passive"]},
+            ),
+        )
+        self.assertFalse(registry.is_allowed("tls.info", context))
+
+    def test_allowlisted_module_must_still_satisfy_its_mode_rule(self):
+        registry = build_default_registry()
+        allowed = Context(
+            "example.com",
+            "passive",
+            Policy(
+                allowed_modules=["tls.info"],
+                module_modes={"tls.info": ["passive"]},
+            ),
+        )
+        blocked = Context(
+            "example.com",
+            "deep",
+            Policy(
+                allowed_modules=["tls.info"],
+                module_modes={"tls.info": ["passive"]},
+            ),
+        )
+        self.assertTrue(registry.is_allowed("tls.info", allowed))
+        self.assertFalse(registry.is_allowed("tls.info", blocked))
 
     def test_raw_ed25519_signature_has_a_repository_verifier(self):
         private = Ed25519PrivateKey.generate()

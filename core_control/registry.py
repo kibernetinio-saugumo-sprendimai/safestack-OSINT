@@ -53,15 +53,16 @@ class ModuleRegistry:
             if module_name in policy.denied_modules:
                 return False
 
-        # 2. Per-module mode restrictions (e.g. tls.info -> deep only)
+        # 2. Global allow-list is a mandatory independent restriction
+        if policy.allowed_modules is not None:
+            if module_name not in policy.allowed_modules:
+                return False
+
+        # 3. Per-module mode restrictions (e.g. tls.info -> deep only)
         if policy.module_modes is not None:
             allowed_modes = policy.module_modes.get(module_name)
             if allowed_modes is not None:
                 return context.mode in allowed_modes
-
-        # 3. Global allow-list enforcement
-        if policy.allowed_modules is not None:
-            return module_name in policy.allowed_modules
 
         # 4.  Default: allowed
         return True
