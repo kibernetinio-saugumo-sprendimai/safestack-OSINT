@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install reviewed dependencies and SBOM tool
+        run: |
+          python -m pip install --require-hashes -r requirements-lock.txt
+          python -m pip install -e . --no-deps --no-build-isolation
+          python -m pip install cyclonedx-bom
+      - name: Run tests, dependency audit, and integrity checks
+        env:
+          COVERAGE_FILE: ${{ runner.temp }}/ss-osint.coverage
+        run: |
+          python -m pytest --cov=adapters --cov=cli --cov=core_control --cov=modules --cov-fail-under=40
+          python -m pip_audit -r requirements-lock.txt
+          python verify_checksums.py
+      - name: Build distributions and source archive
+        run: |
+          mkdir -p dist
+          python -m build --no-isolation --outdir dist
+          zip -r "dist/safestack-OSINT-${GITHUB_REF_NAME}.zip" adapters cli core_control modules docs LICENSE SECURITY.md README.md CHANGELOG.md pyproject.toml requirements-lock.txt policy.json.example safestack.pub verify_checksums.py verify_signature.py
+      - name: Generate CycloneDX SBOM
+        run: cyclonedx-py environment -o "dist/safestack-OSINT-${GITHUB_REF_NAME}.sbom.json"
+      - name: Generate release checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.release
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            dist/*

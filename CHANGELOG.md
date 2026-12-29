@@ -6,7 +6,7 @@ The format is based on Keep a Changelog principles.
 
 ---
 
-## [Unreleased]
+## [1.6.0-rc.1] — 2026-12-29
 
 ### Security
 - Block non-public targets by default and require an explicit policy opt-in for
@@ -15,7 +15,8 @@ The format is based on Keep a Changelog principles.
   socket boundary without that opt-in.
 - Require verified TLS 1.2+ certificate chains and hostname/IP-SAN matching.
 - Reject RDAP redirect chains that attempt to leave HTTPS.
-- Raise dependency minimums above the audited vulnerable versions.
+- Raise dependency minimums above the audited vulnerable versions and refresh
+  `requirements-lock.txt` (`filelock >= 4.3.0`).
 
 ### Fixed
 - Distinguish failed WHOIS/RDAP lookups from private registrar data.
@@ -23,6 +24,10 @@ The format is based on Keep a Changelog principles.
   minisign wire-format compatibility.
 - Add regression coverage, reproducible dependency locking, checksum checks and
   CI security gates.
+
+### Added
+- Add root `SECURITY.md`, `RELEASE_CANDIDATE` status in `README.md`, and
+  `.github/workflows/release.yml` for tagged `sdist`/`wheel`/SBOM releases.
 
 ## [1.5.1] — 2026-10-13
 

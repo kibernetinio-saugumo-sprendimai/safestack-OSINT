@@ -1,5 +1,7 @@
 # SafeStack OSINT
 
+> **Release status:** `RELEASE_CANDIDATE` (`v1.6.0-rc.1`) — features are frozen for final testing and security review. Historical `AUDIT_REPORT*.md` and `Audit_Report.pdf` artifacts reflect earlier snapshots and are not a certification of `v1.6.0-rc.1`. See [`SECURITY.md`](SECURITY.md) and [`CHANGELOG.md`](CHANGELOG.md).
+
 **SafeStack OSINT** is a modular, policy-controlled OSINT framework for
 controlled, explainable and cryptographically verifiable information gathering.
 
